@@ -1,11 +1,14 @@
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pathlib import Path
 from typing import Optional
+
+from pydantic import Field, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    app_name: str = "XHS Content Agent"
+    app_name: str = "RedNote Growth Copilot"
     app_version: str = "0.1.0"
-    debug: bool = True
+    debug: bool = False
     host: str = "127.0.0.1"
     port: int = 8000
 
@@ -18,6 +21,13 @@ class Settings(BaseSettings):
     image_model: str = "gpt-image-1"
     image_size: str = "1024x1024"
     image_output_dir: str = "data/output/images"
+
+    static_dir: str = "static"
+    sample_notes_path: str = "data/raw/sample_notes.json"
+    xhs_state_file: str = "data/raw/xhs_state.json"
+    xhs_cookies_file: str = "data/raw/xhs_cookies.json"
+    crawler_headless: bool = False
+    crawler_min_publish_days: int = Field(365, ge=1)
 
     # 飞书多维表格
     feishu_app_id: str = ""
@@ -38,6 +48,47 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
     )
+
+    @field_validator("debug", mode="before")
+    @classmethod
+    def normalize_debug(cls, value: object) -> object:
+        if isinstance(value, str):
+            normalized = value.strip().lower()
+            if normalized in {"release", "prod", "production", "0", "false", "no"}:
+                return False
+            if normalized in {"debug", "dev", "development", "1", "true", "yes"}:
+                return True
+        return value
+
+    @property
+    def project_root(self) -> Path:
+        return Path(__file__).resolve().parents[2]
+
+    def resolve_path(self, value: str) -> Path:
+        path = Path(value)
+        if path.is_absolute():
+            return path
+        return self.project_root / path
+
+    @property
+    def static_path(self) -> Path:
+        return self.resolve_path(self.static_dir)
+
+    @property
+    def image_output_path(self) -> Path:
+        return self.resolve_path(self.image_output_dir)
+
+    @property
+    def sample_notes_file(self) -> Path:
+        return self.resolve_path(self.sample_notes_path)
+
+    @property
+    def xhs_state_path(self) -> Path:
+        return self.resolve_path(self.xhs_state_file)
+
+    @property
+    def xhs_cookies_path(self) -> Path:
+        return self.resolve_path(self.xhs_cookies_file)
 
 
 settings = Settings()

@@ -1,7 +1,8 @@
 import json
-from pathlib import Path
 from typing import List
 
+from app.core.config import settings
+from app.core.exceptions import ResourceNotFoundError
 from app.models.schemas import (
     NoteItem,
     AgentRunRequest,
@@ -16,7 +17,9 @@ from app.services.content_service import generate_contents
 
 
 def load_sample_notes() -> List[NoteItem]:
-    file_path = Path("data/raw/sample_notes.json")
+    file_path = settings.sample_notes_file
+    if not file_path.exists():
+        raise ResourceNotFoundError(f"示例数据文件不存在: {file_path}")
     with open(file_path, "r", encoding="utf-8") as f:
         data = json.load(f)
     return [NoteItem(**item) for item in data]
@@ -29,6 +32,8 @@ async def run_agent_pipeline(request: AgentRunRequest) -> AgentRunResponse:
     2. data/raw/sample_notes.json  — fallback sample data
     """
     notes: List[NoteItem] = request.items if request.items else load_sample_notes()
+    if not notes:
+        raise ValueError("未提供可分析的笔记数据。")
 
     # Step 1: analyze
     analysis_result = analyze_notes(notes)

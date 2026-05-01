@@ -14,7 +14,7 @@ class NoteItem(BaseModel):
     likes: int = 0
     favorites: int = 0
     comments: int = 0
-    tags: List[str] = []
+    tags: List[str] = Field(default_factory=list)
     author: Optional[str] = None
     publish_time: Optional[str] = None
     url: Optional[str] = None
@@ -64,7 +64,7 @@ class TopicGenerateRequest(BaseModel):
 
 
 class TopicGenerateResponse(BaseModel):
-    topics: List[TopicItem]
+    topics: List[TopicItem] = Field(default_factory=list)
 
 
 class ContentGenerateRequest(BaseModel):
@@ -85,7 +85,7 @@ class ContentItem(BaseModel):
 
 
 class ContentGenerateResponse(BaseModel):
-    contents: List[ContentItem]
+    contents: List[ContentItem] = Field(default_factory=list)
 
 
 class AgentRunRequest(BaseModel):
@@ -98,7 +98,7 @@ class AgentRunRequest(BaseModel):
 
 class AgentGeneratedTopicWithContents(BaseModel):
     topic: TopicItem
-    contents: List[ContentItem]
+    contents: List[ContentItem] = Field(default_factory=list)
 
 
 class AgentRunResponse(BaseModel):
@@ -107,7 +107,7 @@ class AgentRunResponse(BaseModel):
     top_tags: List[str]
     title_patterns: List[str]
     insight_points: List[str]
-    results: List[AgentGeneratedTopicWithContents]
+    results: List[AgentGeneratedTopicWithContents] = Field(default_factory=list)
 
 
 class SearchCrawlRequest(BaseModel):
@@ -176,6 +176,7 @@ class PreparePublishRequest(BaseModel):
     is_original: bool = True
     visibility: str = "公开可见"
     mode: str = Field("mcp", description="调用模式：mcp（MCP 协议）或 rest（HTTP REST API）")
+    sync_feishu: bool = False
 
 
 class PreparePublishResponse(BaseModel):
@@ -194,6 +195,7 @@ class SendPublishResponse(BaseModel):
     message: str
     mode: str = "mcp"
     data: Optional[dict] = None
+    feishu_sync: Optional[dict] = None
 
 
 class AgentPublishRequest(BaseModel):

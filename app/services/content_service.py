@@ -1,10 +1,7 @@
-from pathlib import Path
-
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.output_parsers import PydanticOutputParser
-from langchain_openai import ChatOpenAI
 
-from app.core.config import settings
+from app.core.llm import build_llm, load_text_prompt
 from app.models.schemas import (
     ContentGenerateRequest,
     ContentGenerateResponse,
@@ -12,22 +9,7 @@ from app.models.schemas import (
 
 
 def load_prompt_template() -> str:
-    prompt_path = Path("app/prompts/content_generation_prompt.txt")
-    with open(prompt_path, "r", encoding="utf-8") as f:
-        return f.read()
-
-
-def build_llm() -> ChatOpenAI:
-    llm_kwargs = {
-        "model": settings.openai_model,
-        "temperature": settings.openai_temperature,
-        "api_key": settings.openai_api_key,
-    }
-
-    if settings.openai_base_url:
-        llm_kwargs["base_url"] = settings.openai_base_url
-
-    return ChatOpenAI(**llm_kwargs)
+    return load_text_prompt("app/prompts/content_generation_prompt.txt")
 
 
 def generate_contents(request: ContentGenerateRequest) -> ContentGenerateResponse:

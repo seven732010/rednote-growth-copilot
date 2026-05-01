@@ -1,4 +1,4 @@
-# XHS Content Agent — 小红书 AI 内容助手
+# RedNote Growth Copilot — 小红书 AI 内容增长助手
 
 基于 FastAPI + LangChain + OpenAI 构建的小红书内容挖掘与自动生成系统。支持从爬取竞品数据、分析爆款规律、AI 生成文案与配图，到一键发布至小红书的完整闭环。
 
@@ -33,7 +33,7 @@ playwright install chromium
 
 ### 2. 配置环境变量
 
-复制 `.env` 文件并填写必要字段：
+复制 `.env.example` 为 `.env`，并填写必要字段：
 
 ```env
 # OpenAI
@@ -65,6 +65,13 @@ uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 浏览器访问 `http://127.0.0.1:8000` 进入 Web UI。
 
 FastAPI 交互文档：`http://127.0.0.1:8000/docs`
+
+### 4. 运行测试
+
+```bash
+pip install -r requirements-dev.txt
+pytest -q
+```
 
 ---
 
@@ -153,3 +160,10 @@ xhs_content_agent/
 - 发布功能依赖本地运行的小红书 MCP 服务（默认端口 `18060`），需完成扫码登录。
 - 图片生成需要 OpenAI API Key 且该 Key 有 `gpt-image-1` 的访问权限。
 - 飞书同步为可选功能，未配置时相关接口会返回提示信息而不会报错。
+
+---
+
+## 补充文档
+
+- [项目改进说明](docs/PROJECT_IMPROVEMENTS.md)
+- [面试问答文档](docs/INTERVIEW_QA.md)

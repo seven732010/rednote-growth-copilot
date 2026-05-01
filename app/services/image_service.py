@@ -5,12 +5,13 @@ image_service.py
 
 import base64
 import time
-import os
 from pathlib import Path
 
 from openai import AsyncOpenAI
 
 from app.core.config import settings
+from app.core.llm import ensure_openai_credentials
+from app.core.exceptions import ExternalServiceError
 from app.models.schemas import ContentItem, TopicItem
 
 
@@ -45,6 +46,8 @@ async def generate_images(
     Returns:
         本地图片文件的绝对路径列表
     """
+    ensure_openai_credentials()
+
     client = AsyncOpenAI(
         api_key=settings.openai_api_key,
         base_url=settings.openai_base_url or None,
@@ -53,15 +56,18 @@ async def generate_images(
     prompt = _build_image_prompt(topic, content)
 
     # 确保输出目录存在
-    output_dir = Path(settings.image_output_dir)
+    output_dir = settings.image_output_path
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    response = await client.images.generate(
-        model=settings.image_model,
-        prompt=prompt,
-        size=settings.image_size,  # type: ignore[arg-type]
-        n=image_count,
-    )
+    try:
+        response = await client.images.generate(
+            model=settings.image_model,
+            prompt=prompt,
+            size=settings.image_size,  # type: ignore[arg-type]
+            n=image_count,
+        )
+    except Exception as exc:
+        raise ExternalServiceError(f"图片生成失败: {exc}") from exc
 
     saved_paths: list[str] = []
     ts = int(time.time())
@@ -83,6 +89,6 @@ async def generate_images(
             file_path.write_bytes(resp.content)
             saved_paths.append(str(file_path.resolve()))
         else:
-            raise ValueError(f"图片数据为空，index={idx}")
+            raise ExternalServiceError(f"图片数据为空，index={idx}")
 
     return saved_paths

@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 import random
 import re
 from datetime import datetime, timedelta
@@ -9,6 +10,7 @@ from urllib.parse import quote
 
 from playwright.async_api import async_playwright, Page, BrowserContext
 
+from app.core.config import settings
 from app.models.schemas import (
     SearchCrawlRequest,
     SearchCrawlResponse,
@@ -20,11 +22,11 @@ from app.models.schemas import (
 # ---------------------------------------------------------------------------
 
 XHS_BASE = "https://www.xiaohongshu.com"
-COOKIES_FILE = "data/raw/xhs_cookies.json"
-STATE_FILE   = "data/raw/xhs_state.json"
 
 INVALID_AD_WORDS = ["商单", "广告", "投放合作", "品牌合作"]
 VIDEO_TYPE_KEYWORDS = ["视频", "直播", "合集"]
+
+logger = logging.getLogger(__name__)
 
 
 # ---------------------------------------------------------------------------
@@ -75,11 +77,11 @@ class XHSCrawler:
 
     async def crawl(self) -> SearchCrawlResponse:
         keywords = self.request.keywords
-        state_path = Path(STATE_FILE)
+        state_path = settings.xhs_state_path
 
         async with async_playwright() as p:
             browser = await p.chromium.launch(
-                headless=False,
+                headless=settings.crawler_headless,
                 args=["--disable-blink-features=AutomationControlled"],
             )
 
@@ -93,7 +95,7 @@ class XHSCrawler:
             }
             if state_path.exists():
                 ctx_kwargs["storage_state"] = str(state_path)
-                print(f"[XHSCrawler] 已加载持久化登录态：{STATE_FILE}")
+                logger.info("已加载持久化登录态: %s", state_path)
 
             context = await browser.new_context(**ctx_kwargs)
             page = await context.new_page()
@@ -104,9 +106,9 @@ class XHSCrawler:
                     if len(self.collected) >= self.request.target_count:
                         break
                     self.used_keywords.append(keyword)
-                    print(f"\n[搜索] {keyword}")
+                    logger.info("搜索关键词: %s", keyword)
                     links = await self._collect_card_links(page, keyword)
-                    print(f"  → 找到候选卡片 {len(links)} 张")
+                    logger.info("关键词 %s 找到候选卡片 %s 张", keyword, len(links))
 
                     for card in links:
                         if len(self.collected) >= self.request.target_count:
@@ -121,7 +123,7 @@ class XHSCrawler:
                 await browser.close()
                 raise
 
-        print(f"\n[完成] 共采集 {len(self.collected)} / {self.request.target_count} 条")
+        logger.info("采集完成，共 %s / %s 条", len(self.collected), self.request.target_count)
         return SearchCrawlResponse(
             target_count=self.request.target_count,
             count=len(self.collected),
@@ -287,7 +289,7 @@ class XHSCrawler:
         for fmt in ("%Y-%m-%d", "%Y/%m/%d", "%Y.%m.%d"):
             try:
                 dt = datetime.strptime(publish_time.strip(), fmt)
-                return dt >= datetime.now() - timedelta(days=365)
+                return dt >= datetime.now() - timedelta(days=settings.crawler_min_publish_days)
             except ValueError:
                 continue
         return False
@@ -300,7 +302,12 @@ class XHSCrawler:
             self.seen_urls.add(url)
         self.collected.append(note)
         preview = (note.title or note.content)[:30]
-        print(f"  ✓ [已收集 {len(self.collected)} / {self.request.target_count}] {preview}")
+        logger.info(
+            "已收集 %s / %s 条: %s",
+            len(self.collected),
+            self.request.target_count,
+            preview,
+        )
 
     # ------------------------------------------------------------------
     # Page utilities
@@ -316,17 +323,17 @@ class XHSCrawler:
         await asyncio.sleep(2)
 
         # 已有持久化 state，直接跳过登录
-        if Path(STATE_FILE).exists():
-            print("[XHSCrawler] 持久化登录态已生效，跳过登录 ✓")
+        if settings.xhs_state_path.exists():
+            logger.info("持久化登录态已生效，跳过登录")
             return
 
         # 首次登录：等用户手动登录后按 Enter，然后保存 state
-        print("[XHSCrawler] 请在弹出的浏览器窗口中完成小红书登录，登录完成后回到此终端按 Enter 继续…")
+        logger.info("请在浏览器中完成小红书登录，完成后回到终端按 Enter 继续")
         await asyncio.get_event_loop().run_in_executor(None, input)
 
-        Path(STATE_FILE).parent.mkdir(parents=True, exist_ok=True)
-        await context.storage_state(path=STATE_FILE)
-        print(f"[XHSCrawler] 登录态已保存至 {STATE_FILE}，下次启动自动跳过登录 ✓")
+        settings.xhs_state_path.parent.mkdir(parents=True, exist_ok=True)
+        await context.storage_state(path=settings.xhs_state_path)
+        logger.info("登录态已保存至 %s，下次启动将自动跳过登录", settings.xhs_state_path)
 
     async def _dismiss_popups(self, page: Page) -> None:
         for selector in self.POPUP_CLOSE_SELECTORS:
@@ -411,7 +418,7 @@ class XHSCrawler:
     # ------------------------------------------------------------------
 
     async def _load_cookies(self, context: BrowserContext) -> None:
-        path = Path(COOKIES_FILE)
+        path = settings.xhs_cookies_path
         if not path.exists():
             return
         try:
@@ -440,9 +447,9 @@ class XHSCrawler:
                 cookies.append(cookie)
 
             await context.add_cookies(cookies)
-            print(f"[XHSCrawler] 已加载 {len(cookies)} 个 Cookie")
+            logger.info("已加载 %s 个 Cookie", len(cookies))
         except Exception as e:
-            print(f"[XHSCrawler] Cookie 加载失败: {e}")
+            logger.warning("Cookie 加载失败: %s", e)
 
 
 # ---------------------------------------------------------------------------

@@ -18,6 +18,7 @@ from app.models.schemas import (
     SendPublishResponse,
     AgentPublishRequest,
 )
+from app.services.feishu_service import sync_to_feishu
 from app.services.image_service import generate_images
 from app.services.publish_service import build_xhs_payload, build_mcp_tool_args, send_to_xhs
 

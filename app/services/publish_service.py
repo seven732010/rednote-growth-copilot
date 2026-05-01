@@ -11,6 +11,7 @@ publish_service.py
 import httpx
 
 from app.core.config import settings
+from app.core.exceptions import ExternalServiceError
 from app.models.schemas import (
     ContentItem,
     XHSPublishPayload,
@@ -33,6 +34,13 @@ def _clean_tags(hashtags: list[str]) -> list[str]:
     return clean
 
 
+def _validate_publish_mode(mode: str) -> str:
+    normalized = mode.strip().lower()
+    if normalized not in {"mcp", "rest"}:
+        raise ValueError("mode 仅支持 'mcp' 或 'rest'")
+    return normalized
+
+
 def build_xhs_payload(
     content: ContentItem,
     image_paths: list[str],
@@ -43,6 +51,8 @@ def build_xhs_payload(
     组装 REST API 格式（PascalCase）的发布 payload。
     对应 POST /api/v1/publish。
     """
+    if not image_paths:
+        raise ValueError("至少需要 1 张图片才能发布到小红书。")
     return XHSPublishPayload(
         Title=content.title[:20],
         Content=f"{content.body}\n\n{content.cta}",
@@ -80,8 +90,11 @@ async def send_via_rest(payload: XHSPublishPayload) -> SendPublishResponse:
     """
     url = f"{settings.xhs_mcp_url.rstrip('/')}/api/v1/publish"
 
-    async with httpx.AsyncClient(timeout=120) as client:
-        resp = await client.post(url, json=payload.model_dump())
+    try:
+        async with httpx.AsyncClient(timeout=120) as client:
+            resp = await client.post(url, json=payload.model_dump())
+    except httpx.HTTPError as exc:
+        raise ExternalServiceError(f"调用小红书 REST 发布接口失败: {exc}") from exc
 
     if resp.status_code != 200:
         return SendPublishResponse(
@@ -111,6 +124,8 @@ async def send_to_xhs(
       mode="mcp"   → MCP Streamable HTTP 协议（推荐）
       mode="rest"  → 直接 REST API
     """
+    mode = _validate_publish_mode(mode)
+
     if mode == "mcp":
         from app.services.mcp_client_service import publish_via_mcp
         mcp_args = build_mcp_tool_args(content, image_paths, is_original, visibility)
